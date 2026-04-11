@@ -6,9 +6,27 @@ exports.userRegister = async (req, res) => {
   console.log("Inside Register Function");
 
   try {
-    const { username, email, password, confirmPassword, role } = req.body;
+    const {
+      username,
+      email,
+      phoneNumber,
+      password,
+      confirmPassword,
+      role,
+      city,
+      state,
+      country,
+    } = req.body;
 
-    if (!username || !email || !password) {
+    if (
+      !username ||
+      !email ||
+      !password ||
+      !city ||
+      !state ||
+      !country ||
+      !phoneNumber
+    ) {
       return res.status(400).json("All required fields must be filled");
     }
 
@@ -16,10 +34,12 @@ exports.userRegister = async (req, res) => {
       return res.status(400).json("Passwords do not match");
     }
 
-    const existingUser = await User.findOne({ email });
+    const existingUser = await User.findOne({
+      $or: [{ email }, { phoneNumber }],
+    });
 
     if (existingUser) {
-      return res.status(409).json("Email already exists");
+      return res.status(409).json("Email or phone number already exists");
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -27,8 +47,10 @@ exports.userRegister = async (req, res) => {
     const newUser = new User({
       username,
       email,
+      phoneNumber,
       password: hashedPassword,
       role: role || "customer",
+      location: { city, state, country },
       isApproved: role === "customer",
     });
 
@@ -75,30 +97,31 @@ exports.userLogin = async (req, res) => {
     }
 
     if (!existingUser.isApproved) {
-      return res.status(403).json({message:"Your account is pending admin approval",user:{id:existingUser._id}});
+      return res.status(403).json({
+        message: "Your account is pending admin approval",
+        user: { id: existingUser._id },
+      });
     }
 
     const isPasswordMatch = await bcrypt.compare(
       password,
-      existingUser.password
+      existingUser.password,
     );
     if (!isPasswordMatch) {
       return res.status(401).json("Password Mismatch");
     }
 
     const token = jwt.sign(
-      { userMail: existingUser.email, role: existingUser.role },
-      process.env.jwtKey
+      {
+        userMail: existingUser.email,
+        role: existingUser.role,
+      },
+      process.env.jwtKey,
     );
 
     res.status(200).json({
       message: "Login Success",
-      user: {
-        _id: existingUser._id,
-        username: existingUser.username,
-        email: existingUser.email,
-        role: existingUser.role,
-      },
+      existingUser,
       token,
     });
   } catch (err) {
@@ -115,7 +138,7 @@ exports.googleLogin = async (req, res) => {
     if (existingUser) {
       const token = jwt.sign(
         { userMail: existingUser.email, role: existingUser.role },
-        process.env.jwtKey
+        process.env.jwtKey,
       );
       console.log(token);
       res.status(200).json({ message: "Login Success", existingUser, token });
@@ -124,7 +147,7 @@ exports.googleLogin = async (req, res) => {
       await newUser.save();
       const token = jwt.sign(
         { userMail: newUser.email, role: newUser.role },
-        process.env.jwtKey
+        process.env.jwtKey,
       );
       console.log(token);
 
@@ -137,40 +160,38 @@ exports.googleLogin = async (req, res) => {
   }
 };
 
-exports.getAllCustomer = async (req,res) =>{
+exports.getAllCustomer = async (req, res) => {
   console.log("Inside get all users");
-  
-  try{
-    const allCustomer = await User.find({role:"customer"})
-    res.status(200).json(allCustomer)
-  }
-  catch(err){
-    res.status(500).json("Err"+err)
-  }
-}
-exports.getAllTailors = async (req,res) =>{
-  console.log("Inside get all users");
-  
-  try{
-    const allTailor = await User.find({role:"tailor"})
-    res.status(200).json(allTailor)
-  }
-  catch(err){
-    res.status(500).json("Err"+err)
-  }
-}
-exports.getAllShops= async (req,res) =>{
-  console.log("Inside get all users");
-  
-  try{
-    const allShop = await User.find({role:"shop"})
-    res.status(200).json(allShop)
-  }
-  catch(err){
-    res.status(500).json("Err"+err)
-  }
-}
 
+  try {
+    const allCustomer = await User.find({ role: "customer" });
+    res.status(200).json(allCustomer);
+  } catch (err) {
+    res.status(500).json("Err" + err);
+  }
+};
+exports.getAllTailors = async (req, res) => {
+  console.log("Inside get all users");
+
+  try {
+    const allTailor = await User.find({ role: "tailor" });
+    res.status(200).json(allTailor);
+  } catch (err) {
+    res.status(500).json("Err" + err);
+  }
+};
+exports.getAllShops = async (req, res) => {
+  console.log("Inside get all users");
+
+  try {
+    const allShop = await User.find({ role: "shop" });
+    res.status(200).json(allShop);
+  } catch (err) {
+    res.status(500).json("Err" + err);
+  }
+};
+
+// approve user by admin
 exports.approveUser = async (req, res) => {
   try {
     const { userId } = req.params;
@@ -178,7 +199,7 @@ exports.approveUser = async (req, res) => {
     const user = await User.findByIdAndUpdate(
       userId,
       { isApproved: true },
-      { new: true }
+      { new: true },
     );
 
     if (!user) {
@@ -188,5 +209,111 @@ exports.approveUser = async (req, res) => {
     res.status(200).json("User approved successfully");
   } catch (err) {
     res.status(500).json("Server error");
+  }
+};
+
+// suspend user
+exports.suspendUser = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      { isApproved: false },
+      { new: true },
+    );
+
+    if (!user) {
+      return res.status(404).json("User not found");
+    }
+
+    res.status(200).json("User has been suspended");
+  } catch (err) {
+    res.status(500).json("Server error");
+  }
+};
+
+// get single user
+exports.singleUser = async (req, res) => {
+  console.log("Inside single user");
+  // console.log(req.params);
+  try {
+    const { id } = req.params;
+    // console.log(id);
+
+    const existingUser = await User.findOne({ _id: id });
+    if (existingUser) {
+      res.status(200).json(existingUser);
+    } else {
+      res.status(404).json("User not found");
+    }
+  } catch (err) {
+    res.status(500).json("Err" + err);
+  }
+};
+
+exports.getAllUsers = async (req, res) => {
+  console.log("Inside get all users");
+
+  try {
+    const allUsers = await User.find({ role: { $ne: "admin" } });
+    res.status(200).json(allUsers);
+  } catch (err) {
+    res.status(500).json("Err" + err);
+  }
+};
+
+// update user
+exports.updateUserProfile = async (req, res) => {
+  try {
+    console.log("Inside update user");
+
+    // body
+    const { username, bio, profile, phoneNumber, location } = req.body;
+
+    // from auth middleware (payload)
+    const email = req.payload;
+
+    const role = req.role;
+
+    // profile image (multer)
+    const uploadedProfile = req.file ? req.file.filename : profile;
+
+    // build update object
+    const updateFields = {};
+
+    if (username) updateFields.username = username;
+
+    if (bio) updateFields.bio = bio;
+    if (phoneNumber) updateFields.phoneNumber = phoneNumber;
+    if (uploadedProfile) updateFields.profile = uploadedProfile;
+    if (role) updateFields.role = role;
+
+    if (location) {
+      updateFields.location = {};
+      if (location.city) updateFields.location.city = location.city;
+      if (location.state) updateFields.location.state = location.state;
+    }
+
+    const updatedUser = await User.findOneAndUpdate({ email }, updateFields, {
+      new: true,
+      runValidators: true,
+    }).select("-password");
+
+    if (!updatedUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Profile updated successfully",
+      user: updatedUser,
+    });
+  } catch (error) {
+    console.error("Update profile error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to update profile: " + error,
+    });
   }
 };

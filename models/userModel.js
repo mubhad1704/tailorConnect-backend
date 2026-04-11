@@ -14,6 +14,13 @@ const userSchema = mongoose.Schema(
       lowercase: true,
       trim: true,
     },
+    phoneNumber: {
+      type: String,
+      required: false,
+      default: "",
+      trim: true,
+      unique: true,
+    },
     password: {
       type: String,
       required: true,
@@ -39,10 +46,30 @@ const userSchema = mongoose.Schema(
         return this.role === "customer"; // auto approve customers
       },
     },
+    location: {
+      city: {
+        type: String,
+        required: false,
+        default: "",
+        trim: true,
+      },
+      state: {
+        type: String,
+        required: false,
+        default: "",
+        trim: true,
+      },
+      country: {
+        type: String,
+        required: false,
+        trim: true,
+        default: "India",
+      },
+    },
   },
   {
-    timestamps: true, 
-  }
+    timestamps: true,
+  },
 );
 
 module.exports = mongoose.model("User", userSchema);
